@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: macos-15-intel  # builds for Apple chips too, and the queue is shorter
     steps:
       - uses: actions/checkout@v4
       - name: Build
