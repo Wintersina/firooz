@@ -3,7 +3,7 @@ PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
 
-.PHONY: help setup configure run test clean db-stats db-vacuum import-poems check-ollama check-config cat-overlay cat-gifs
+.PHONY: help setup configure run test clean db-stats db-vacuum import-poems check-ollama check-config cat-overlay cat-overlay-test cat-gifs
 
 .DEFAULT_GOAL := help
 
@@ -17,7 +17,7 @@ help:
 	@echo "  make db-stats    → print database stats"
 	@echo "  make db-vacuum   → vacuum the SQLite database"
 	@echo "  make import-poems→ import Persian poems from /tmp/poems.tsv"
-	@echo "  make cat-overlay → walk Zaytoon over the Discord window (macOS)"
+	@echo "  make cat-overlay → let Zaytoon loose on your desktop (macOS)"
 	@echo "  make cat-gifs    → rebuild the cat GIFs from the sprite sheets"
 	@echo "  make clean       → remove venv, caches, and *.db files"
 
@@ -70,12 +70,15 @@ db-vacuum: $(VENV)/bin/activate
 import-poems: $(VENV)/bin/activate
 	PYTHONPATH=src $(PYTHON) scripts/import_poems.py
 
-overlay/bin/cat-overlay: overlay/CatOverlay.swift
+overlay/bin/cat-overlay: $(wildcard overlay/*.swift)
 	mkdir -p overlay/bin
-	swiftc -O $< -o $@
+	swiftc -O $^ -o $@
 
 cat-overlay: overlay/bin/cat-overlay
-	./overlay/bin/cat-overlay --assets assets/cat $(if $(HUB),--hub $(HUB)) $(if $(APP),--app "$(APP)") $(if $(RIM),--rim $(RIM))
+	./overlay/bin/cat-overlay --assets assets/cat $(if $(HUB),--hub $(HUB)) $(if $(APP),--app "$(APP)")
+
+cat-overlay-test: overlay/bin/cat-overlay
+	./overlay/bin/cat-overlay --assets assets/cat --selftest
 
 cat-gifs: $(VENV)/bin/activate
 	$(PYTHON) scripts/build_cat_gifs.py

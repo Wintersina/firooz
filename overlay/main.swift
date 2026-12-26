@@ -1,0 +1,213 @@
+// Zaytoon on your desktop. Build and run with: make cat-overlay
+import AppKit
+
+/// One small see-through window per cat.
+final class CatPanel: NSPanel {
+    static let half: CGFloat = 66 * Cat.scale, up: CGFloat = 80 * Cat.scale, down: CGFloat = 43 * Cat.scale
+    private let sprite = CALayer()
+    var onClick: () -> Void = {}
+
+    init() {
+        super.init(contentRect: CGRect(x: 0, y: 0, width: CatPanel.half * 2, height: CatPanel.up + CatPanel.down),
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isReleasedWhenClosed = false
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        level = .floating
+        hidesOnDeactivate = false
+        ignoresMouseEvents = true
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        let view = ClickView()
+        view.clicked = { [unowned self] in onClick() }
+        view.wantsLayer = true
+        contentView = view
+        sprite.magnificationFilter = .nearest
+        sprite.anchorPoint = .zero
+        view.layer?.addSublayer(sprite)
+    }
+
+    // He may hang half out of the screen.
+    override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }
+
+    func show(_ cat: Cat, mainHeight: CGFloat, mouse: CGPoint) {
+        guard let (image, o) = cat.picture else { orderOut(nil); return }
+        let s = Cat.scale
+        setFrameOrigin(CGPoint(x: (cat.x - CatPanel.half).rounded(), y: (mainHeight - cat.y - CatPanel.down).rounded()))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        sprite.contents = image
+        sprite.bounds = CGRect(x: 0, y: 0, width: CGFloat(image.width) * s, height: CGFloat(image.height) * s)
+        sprite.position = CGPoint(x: CatPanel.half - cat.dir * o.x * s, y: CatPanel.down - o.y * s)
+        sprite.transform = CATransform3DMakeScale(cat.dir, 1, 1)
+        CATransaction.commit()
+        // Only his body takes clicks; all else goes to what is behind him.
+        ignoresMouseEvents = !cat.body.contains(CGPoint(x: mouse.x, y: mainHeight - mouse.y))
+        if !isVisible { orderFrontRegardless() }
+    }
+}
+
+final class ClickView: NSView {
+    var clicked: () -> Void = {}
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { clicked() }
+}
+
+final class App: NSObject, NSApplicationDelegate {
+    let only: String?, hub: HubClient, verbose: Bool, world: World
+    let scanner = Scanner()
+    var status: NSStatusItem!
+    var panels: [ObjectIdentifier: CatPanel] = [:]
+    var windows: [Win] = []
+    var boxes: [Box] = []
+    var dock: CGRect?
+    var scanned = !AXIsProcessTrusted()  // he waits for the first look round
+    var tick = 0
+    var last = CACurrentMediaTime()
+    var movedAt = 0.0
+    var told = ""
+    var signals: [DispatchSourceSignal] = []
+
+    init(only: String?, clips: [String: Clip], hub: HubClient, verbose: Bool) {
+        self.only = only; self.hub = hub; self.verbose = verbose
+        world = World(clips: clips, screens: readScreens())
+    }
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        status.button?.title = "🐈"
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Call Zaytoon", action: #selector(call), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Unleash the cats", action: #selector(unleash), keyEquivalent: "").target = self
+        if !AXIsProcessTrusted() {
+            menu.addItem(withTitle: "Let him find text boxes…", action: #selector(ask), keyEquivalent: "").target = self
+            print("No Accessibility access: he knows windows, but not text boxes or the Dock's size. See the 🐈 menu.")
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        status.menu = menu
+        for s in [SIGINT, SIGTERM] {  // so that browsers are always set back
+            signal(s, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: s, queue: .main)
+            source.setEventHandler { NSApp.terminate(nil) }
+            source.resume()
+            signals.append(source)
+        }
+        hub.onEvent = { [unowned self] in world.handle($0) }
+        every(1.0 / 30) { [unowned self] in frame() }
+        every(0.7) { [unowned self] in scan() }
+        every(1) { [unowned self] in hub.poll() }
+        scan()
+        print("Zaytoon is out. Quit from the 🐈 menu or with Ctrl+C.")
+    }
+
+    func applicationWillTerminate(_ note: Notification) { scanner.release() }
+
+    private func every(_ seconds: Double, _ work: @escaping () -> Void) {
+        RunLoop.main.add(Timer(timeInterval: seconds, repeats: true) { _ in work() }, forMode: .common)
+    }
+
+    @objc func call() { world.handle(HubEvent(kind: "call", seconds: nil, cats: nil)) }
+    @objc func unleash() { world.handle(HubEvent(kind: "unleash", seconds: 30, cats: 8)) }
+    @objc func ask() {
+        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+    }
+
+    func scan() {
+        scanner.scan(windows.isEmpty ? readWindows() : windows) { [unowned self] in boxes = $0; dock = $1; scanned = true }
+    }
+
+    func frame() {
+        let now = CACurrentMediaTime()
+        let dt = min(now - last, 0.1)
+        last = now
+        tick += 1
+        // Look closely only while a window is being moved.
+        if tick % 3 == 0 || now - movedAt < 0.5 {
+            let new = readWindows()
+            if new.map(\.frame) != windows.map(\.frame) { movedAt = now }
+            windows = new
+            world.screens = readScreens()
+            if scanned { world.update(findLedges(windows: windows, boxes: boxes, screens: world.screens, dock: dock, only: only)) }
+        }
+        guard scanned else { return }
+        world.step(dt)
+        draw()
+        if verbose { tell() }
+    }
+
+    private func draw() {
+        let cats = world.ledges.isEmpty ? [] : world.cats
+        let alive = Set(cats.map(ObjectIdentifier.init))
+        for (id, panel) in panels where !alive.contains(id) { panel.close(); panels[id] = nil }
+        guard let height = NSScreen.screens.first?.frame.height else { return }
+        let mouse = NSEvent.mouseLocation
+        for cat in cats {
+            let id = ObjectIdentifier(cat)
+            let panel = panels[id] ?? CatPanel()
+            if panels[id] == nil {
+                panels[id] = panel
+                panel.onClick = { [unowned self, unowned cat] in cat.bolt(world) }
+            }
+            panel.show(cat, mainHeight: height, mouse: mouse)
+        }
+    }
+
+    private func tell() {
+        guard let cat = world.cats.first(where: { !$0.visitor }) else { return }
+        let l = cat.spot.flatMap { world.ledge($0.ledge) }
+        let now = "\(cat.airborne ? "leap" : cat.state) \(l.map { "\($0.kind) of \($0.app)" } ?? "-")"
+        if now != told { told = now; print(now, "at", Int(cat.x), Int(cat.y)) }
+    }
+}
+
+// MARK: - Main
+
+setvbuf(stdout, nil, _IOLBF, 0)
+let args = CommandLine.arguments
+func option(_ name: String) -> String? {
+    guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+    return args[i + 1]
+}
+guard let assets = option("--assets") else {
+    print("usage: cat-overlay --assets DIR [--app NAME] [--hub URL] [--verbose] [--ledges] [--selftest [--picture FILE]]")
+    exit(2)
+}
+let clips: [String: Clip]
+do {
+    clips = try loadClips(URL(fileURLWithPath: assets).appendingPathComponent("zaytoon"))
+} catch {
+    print("Could not load Zaytoon from \(assets): \(error)")
+    exit(1)
+}
+if args.contains("--selftest") { selfTest(clips, picture: option("--picture")) }
+
+if args.contains("--ledges") {
+    // Prints what he could stand on right now.
+    let scanner = Scanner(), windows = readWindows()
+    func scan(then next: @escaping ([Box], CGRect?) -> Void) { scanner.scan(windows, done: next) }
+    scan { _, _ in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {  // browsers need a moment to show their pages
+            scan { boxes, dock in
+                for l in findLedges(windows: windows, boxes: boxes, screens: readScreens(), dock: dock, only: option("--app")) {
+                    print(l.kind, "of", l.app, "y", Int(l.y), l.spans.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" }, l.focused ? "focused" : "")
+                }
+                scanner.release()
+                exit(0)
+            }
+        }
+    }
+    RunLoop.main.run(until: Date().addingTimeInterval(15))
+    print("no answer (is Accessibility access on?)")
+    exit(1)
+}
+
+guard let hubURL = URL(string: option("--hub") ?? "http://127.0.0.1:8765/events") else {
+    print("Bad --hub URL")
+    exit(2)
+}
+let nsApp = NSApplication.shared
+nsApp.setActivationPolicy(.accessory)
+let delegate = App(only: option("--app"), clips: clips, hub: HubClient(url: hubURL), verbose: args.contains("--verbose"))
+nsApp.delegate = delegate
+nsApp.run()
