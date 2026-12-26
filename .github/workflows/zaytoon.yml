@@ -1,0 +1,73 @@
+# Builds and tries the desktop cat on both systems. A tag zaytoon-v1.2.3 also puts them up as a release.
+name: Zaytoon
+on:
+  push:
+    branches: [main, cat-takeover]
+    tags: ["zaytoon-v*"]
+    paths: ["overlay/**", "assets/cat/**", ".github/workflows/zaytoon.yml"]
+  pull_request:
+    paths: ["overlay/**", "assets/cat/**", ".github/workflows/zaytoon.yml"]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          version="${GITHUB_REF_NAME#zaytoon-v}"; [[ "$GITHUB_REF" == refs/tags/* ]] || version=0.0.1
+          overlay/mac/build.sh "$version"
+      - name: Try him on a made-up desktop
+        run: dist/Zaytoon.app/Contents/MacOS/Zaytoon --selftest
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: dist/Zaytoon-mac.zip, if-no-files-found: error }
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#zaytoon-v}"; [[ "$GITHUB_REF" == refs/tags/* ]] || version=0.0.1
+          dotnet build overlay/windows -c Release -o out -p:Version="$version"
+          mkdir -p dist && cp out/Zaytoon.exe dist/
+      - name: Try him on a made-up desktop
+        shell: pwsh
+        run: |
+          mkdir report | Out-Null
+          $p = Start-Process dist/Zaytoon.exe "--selftest report/selftest.txt" -Wait -PassThru
+          Get-Content report/selftest.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Try him on this desktop, with a real mouse
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          Start-Process notepad
+          '<body style="margin:0;height:100vh;background:#313338"><div style="position:absolute;left:40px;right:40px;bottom:30px;padding:11px 16px;background:#383a40;border-radius:8px"><div role=textbox contenteditable autofocus style="color:#ddd;font:16px sans-serif;outline:0">Message #general</div></div></body>' | Set-Content page.html
+          Start-Process msedge "--no-first-run --user-data-dir=$env:RUNNER_TEMP\edge --window-size=800,560 --window-position=60,120 --app=file:///$($PWD.Path.Replace('\','/'))/page.html"
+          Start-Sleep 8
+          $p = Start-Process dist/Zaytoon.exe "--rehearse report/rehearsal.txt" -PassThru
+          if (-not $p.WaitForExit(200000)) { $p.Kill(); "he never finished"; exit 1 }
+          Get-Content report/rehearsal.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-report, path: report }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/Zaytoon.exe, if-no-files-found: error }
+  release:
+    if: startsWith(github.ref, 'refs/tags/zaytoon-v')
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files }
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "$GITHUB_REF_NAME" files/mac/Zaytoon-mac.zip files/windows/Zaytoon.exe \
+            --title "Zaytoon ${GITHUB_REF_NAME#zaytoon-v}" --notes-file overlay/INSTALL.md

@@ -82,6 +82,7 @@ cat-overlay-test: overlay/bin/cat-overlay
 
 cat-gifs: $(VENV)/bin/activate
 	$(PYTHON) scripts/build_cat_gifs.py
+	$(PYTHON) scripts/build_cat_icon.py
 
 clean:
 	rm -rf $(VENV) __pycache__ src/firooz/__pycache__ tests/__pycache__ *.db .pytest_cache

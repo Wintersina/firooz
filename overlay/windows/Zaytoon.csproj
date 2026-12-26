@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Part of Windows 10 and 11: one small exe, nothing to install. -->
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Zaytoon</AssemblyName>
+    <RootNamespace>Zaytoon</RootNamespace>
+    <ApplicationIcon>Zaytoon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>Zaytoon</Product>
+    <AssemblyTitle>Zaytoon the desktop cat</AssemblyTitle>
+    <Version Condition="'$(Version)' == ''">1.0.0</Version>
+    <DebugType>none</DebugType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="UIAutomationClient" />
+    <Reference Include="UIAutomationTypes" />
+    <Reference Include="WindowsBase" />
+    <EmbeddedResource Include="../../assets/cat/zaytoon/*.png;../../assets/cat/zaytoon/*.json" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

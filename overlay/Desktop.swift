@@ -264,7 +264,12 @@ final class Scanner {
               let bar = (attribute(AXUIElementCreateApplication(dock.processIdentifier), "AXChildren")
                 as? [AXUIElement])?.first,
               let r = frame(bar), r.width > r.height else { return nil }
-        return r
+        // The bar says it begins a little above the glass one sees; the things in it begin with the glass.
+        // One under the pointer may be magnified, so the lowest counts.
+        let tops = (attribute(bar, "AXChildren") as? [AXUIElement] ?? []).compactMap { frame($0)?.minY }
+        let top = max(r.minY, tops.max() ?? r.minY)
+        let corner: CGFloat = 20  // round: nothing to stand on
+        return CGRect(x: r.minX + corner, y: top, width: r.width - 2 * corner, height: r.maxY - top)
     }
 
     private func near(_ a: CGRect?, _ b: CGRect) -> Bool {

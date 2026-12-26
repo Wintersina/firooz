@@ -10,6 +10,8 @@ __pycache__/
 dist/
 build/
 overlay/bin/
+overlay/windows/bin/
+overlay/windows/obj/
 
 # Database
 *.db

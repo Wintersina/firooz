@@ -56,8 +56,8 @@ final class ClickView: NSView {
     override func mouseDown(with event: NSEvent) { pressed() }
 }
 
-final class App: NSObject, NSApplicationDelegate {
-    let only: String?, hub: HubClient, verbose: Bool, world: World
+final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    let only: String?, hub: HubClient, verbose: Bool, world: World, face: NSImage?
     let scanner = Scanner()
     var status: NSStatusItem!
     var panels: [ObjectIdentifier: CatPanel] = [:]
@@ -74,20 +74,29 @@ final class App: NSObject, NSApplicationDelegate {
     var told = ""
     var signals: [DispatchSourceSignal] = []
 
-    init(only: String?, clips: [String: Clip], hub: HubClient, verbose: Bool) {
+    init(only: String?, clips: [String: Clip], face: NSImage?, hub: HubClient, verbose: Bool) {
+        self.face = face
         self.only = only; self.hub = hub; self.verbose = verbose
         world = World(clips: clips, screens: readScreens())
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        status.button?.title = "🐈"
+        if let face {
+            face.size = NSSize(width: 20, height: 18)
+            status.button?.image = face
+        } else {
+            status.button?.title = "🐈"
+        }
+        status.button?.toolTip = "Zaytoon"
+        status.button?.setAccessibilityLabel("Zaytoon")
         let menu = NSMenu()
         menu.addItem(withTitle: "Call Zaytoon", action: #selector(call), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Unleash the cats", action: #selector(unleash), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Send the cats home", action: #selector(sendHome), keyEquivalent: "").target = self
         if !AXIsProcessTrusted() {
             menu.addItem(withTitle: "Let him find text boxes…", action: #selector(ask), keyEquivalent: "").target = self
-            print("No Accessibility access: he knows windows, but not text boxes or the Dock's size. See the 🐈 menu.")
+            print("No Accessibility access: he knows windows, but not text boxes or the Dock's size. See his menu.")
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -104,7 +113,12 @@ final class App: NSObject, NSApplicationDelegate {
         every(0.7) { [unowned self] in scan() }
         every(1) { [unowned self] in hub.poll() }
         scan()
-        print("Zaytoon is out. Quit from the 🐈 menu or with Ctrl+C.")
+        if Bundle.main.bundlePath.hasSuffix(".app"), !AXIsProcessTrusted() { ask() }  // a downloaded app must ask for itself
+        print("Zaytoon is out. Quit from his face in the menu bar or with Ctrl+C.")
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(sendHome) || world.cats.contains(where: \.visitor)
     }
 
     func applicationWillTerminate(_ note: Notification) { scanner.release() }
@@ -115,6 +129,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     @objc func call() { world.handle(HubEvent(kind: "call", seconds: nil, cats: nil)) }
     @objc func unleash() { world.handle(HubEvent(kind: "unleash", seconds: 30, cats: 8)) }
+    @objc func sendHome() { world.handle(HubEvent(kind: "stop", seconds: nil, cats: nil)) }
     @objc func ask() {
         AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
     }
@@ -194,7 +209,8 @@ func option(_ name: String) -> String? {
     guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
     return args[i + 1]
 }
-guard let assets = option("--assets") else {
+let bundled = Bundle.main.bundlePath.hasSuffix(".app")
+guard let assets = option("--assets") ?? (bundled ? Bundle.main.resourcePath : nil) else {
     print("usage: cat-overlay --assets DIR [--app NAME] [--hub URL] [--verbose] [--ledges] [--selftest [--picture FILE]] [--rehearse SECONDS]")
     exit(2)
 }
@@ -233,7 +249,8 @@ guard let hubURL = URL(string: option("--hub") ?? "http://127.0.0.1:8765/events"
 }
 let nsApp = NSApplication.shared
 nsApp.setActivationPolicy(.accessory)
-let delegate = App(only: option("--app"), clips: clips, hub: HubClient(url: hubURL), verbose: args.contains("--verbose"))
+let delegate = App(only: option("--app"), clips: clips,
+                   face: NSImage(contentsOfFile: assets + "/zaytoon/icon.png"), hub: HubClient(url: hubURL), verbose: args.contains("--verbose"))
 nsApp.delegate = delegate
 var rehearsal: Rehearsal?
 if let seconds = option("--rehearse").flatMap(Double.init) { rehearsal = Rehearsal(delegate, seconds) }

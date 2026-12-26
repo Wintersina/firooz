@@ -19,9 +19,9 @@ struct Clip {
 func loadClips(_ folder: URL) throws -> [String: Clip] {
     var clips: [String: Clip] = [:]
     // rest: he lies with his belly on row 61, and 54 px in is where he settled down.
-    // idle: sitting, his feet at 56, 74. scruff: the fold of skin by which he is held, at 41, 13.
-    for (name, origin) in [("sheet", CGPoint(x: 40, y: 0)), ("rest", CGPoint(x: 54, y: 104 - 61)),
-                           ("idle", CGPoint(x: 56, y: 78 - 74)), ("scruff", CGPoint(x: 41, y: 98 - 13))] {
+    // The last row of a standing frame is empty. idle: sitting, his feet at 56, 73. scruff: the fold of skin by which he is held, at 41, 13.
+    for (name, origin) in [("sheet", CGPoint(x: 40, y: 1)), ("rest", CGPoint(x: 54, y: 104 - 61)),
+                           ("idle", CGPoint(x: 56, y: 78 - 73)), ("scruff", CGPoint(x: 41, y: 98 - 13))] {
         let meta = try JSONDecoder().decode(
             SheetMeta.self, from: Data(contentsOf: folder.appendingPathComponent("\(name).json")))
         let data = try Data(contentsOf: folder.appendingPathComponent("\(name).png"))
