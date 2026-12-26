@@ -66,7 +66,7 @@ A multi-feature Discord bot that runs locally on macOS. Built with Python, disco
 - `!catstop` — call him off
 - `!pet`, `!feed`, `!callcat`
 - `make cat-overlay` — a macOS app that lets Zaytoon loose on your desktop. He lies on text boxes, window tops and the Dock, rides along when a window moves, falls when it closes, and comes to the box you write in. Between naps he sits up to lick his paws, wash and scratch. Click him to startle him, or drag him about by the scruff of his neck; other clicks reach what is behind him
-- To install him without the bot, on a Mac or Windows, see [overlay/INSTALL.md](overlay/INSTALL.md); `overlay/mac/build.sh` and `dotnet build overlay/windows` make the downloads
+- To install him without the bot, on a Mac or Windows, get him from the [releases page](https://github.com/Wintersina/firooz/releases) and see [overlay/INSTALL.md](overlay/INSTALL.md); `overlay/mac/build.sh` and `dotnet build overlay/windows` make the downloads
 - To find text boxes he needs Accessibility access (System Settings → Privacy & Security), given to the terminal you start him from. He reads where boxes are, never what is in them. While he runs, Chromium browsers and Electron apps are asked to share their page layout
 - `make cat-overlay APP="Google Chrome"` keeps him to one app; `make cat-overlay-test` checks him on a made-up desktop
 - The overlay reads events from the bot at `127.0.0.1:8765` (`CAT_HUB_HOST` / `CAT_HUB_PORT`). Point it at another bot with `make cat-overlay HUB=https://host/events`

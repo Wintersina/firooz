@@ -1,4 +1,4 @@
-Zaytoon is a cat for your desktop. He lies on text boxes and windows, licks his paws, and can be picked up by the scruff of his neck.
+Zaytoon is a cat for your desktop. He lies on text boxes and windows, licks his paws, and can be picked up by the scruff of his neck. Get him from the [releases page](https://github.com/Wintersina/firooz/releases).
 
 ## Mac (macOS 13 or later)
 
