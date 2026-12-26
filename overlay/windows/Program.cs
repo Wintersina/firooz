@@ -121,6 +121,16 @@ sealed class CatForm : Form
         Push();
     }
 
+    /// A pixel of the screen, near his chest, where he is not transparent.
+    public Point Solid()
+    {
+        for (int d = 0; d < 60; d++)
+            foreach (int x in new[] { Half - d, Half + d })
+                foreach (int y in new[] { Up - (int)(18 * Desktop.Zoom), Up - (int)(30 * Desktop.Zoom) })
+                    if (canvas.GetPixel(x, y).A > 200) return new Point(at.X + x, at.Y + y);
+        return new Point(at.X + Half, at.Y + Up);
+    }
+
     void Push()
     {
         IntPtr screen = Native.GetDC(IntPtr.Zero), memory = Native.CreateCompatibleDC(screen);

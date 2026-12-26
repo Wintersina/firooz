@@ -149,9 +149,15 @@ sealed class Rehearsal
         else if (--wait <= 0)
         {
             if (cat.Airborne) { wait = 10; return; }
-            // On his chest, where there is surely some of him.
-            var p = new Point((int)(cat.X * Desktop.Zoom), (int)((cat.Y - 18) * Desktop.Zoom));
-            if (Native.WindowFromPoint(new Native.POINT { X = p.X, Y = p.Y }) != form.Handle) { Fail("a click on him misses"); wait = 20; return; }
+            var p = form.Solid();
+            var hit = Native.WindowFromPoint(new Native.POINT { X = p.X, Y = p.Y });
+            if (hit != form.Handle)
+            {
+                // Another cat may lie in front of him; nothing else may.
+                if (!app.Forms.Values.Any(f => f.Handle == hit)) Fail($"a click on him misses, {cat.State} at {cat.X:0}, {cat.Y:0}, hits {hit}");
+                wait = 20;
+                return;
+            }
             if (shots < 6) Shot("rest");
             Cursor.Position = p;
             Native.mouse_event(2, 0, 0, 0, UIntPtr.Zero);
