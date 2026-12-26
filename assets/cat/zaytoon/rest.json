@@ -1,0 +1,58 @@
+{
+ "frame_w": 120,
+ "frame_h": 104,
+ "anchor": [
+  19,
+  61
+ ],
+ "anims": {
+  "breathe": {
+   "row": 0,
+   "frames": 16,
+   "fps": 5,
+   "loop": true
+  },
+  "ear": {
+   "row": 1,
+   "frames": 13,
+   "fps": 12,
+   "loop": false
+  },
+  "tail": {
+   "row": 2,
+   "frames": 17,
+   "fps": 10,
+   "loop": false
+  },
+  "dream": {
+   "row": 3,
+   "frames": 23,
+   "fps": 10,
+   "loop": false
+  },
+  "yawn": {
+   "row": 4,
+   "frames": 16,
+   "fps": 10,
+   "loop": false
+  },
+  "look": {
+   "row": 5,
+   "frames": 19,
+   "fps": 12,
+   "loop": false
+  },
+  "stretch": {
+   "row": 6,
+   "frames": 25,
+   "fps": 12,
+   "loop": false
+  },
+  "hang": {
+   "row": 7,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  }
+ }
+}

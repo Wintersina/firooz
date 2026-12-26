@@ -1,3 +1,4 @@
 -r requirements.txt
+Pillow>=10,<13
 pytest>=8.0,<9
 pytest-asyncio>=0.23,<1

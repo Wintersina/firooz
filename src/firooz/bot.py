@@ -25,6 +25,7 @@ COGS: list[str] = [
     "firooz.cogs.poetry",
     "firooz.cogs.timer",
     "firooz.cogs.ask",
+    "firooz.cogs.cat",
     "firooz.cogs.helpme",
 ]
 

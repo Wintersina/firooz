@@ -61,6 +61,13 @@ A multi-feature Discord bot that runs locally on macOS. Built with Python, disco
 - Replies directly to the original message
 - Powered by Google Translate (via deep-translator)
 
+### Cat
+- `!unleash [seconds]` — Zaytoon roams up to 4 channels for 10–60 seconds, then cleans up after himself
+- `!catstop` — call him off
+- `!pet`, `!feed`, `!callcat`
+- `make cat-overlay` — a macOS app that walks Zaytoon over the Discord window itself; he likes to lie on the message box. If he floats above it or sinks in, run `make cat-overlay RIM=80` (default 68). Click him to startle him; other clicks reach Discord as normal
+- The overlay reads events from the bot at `127.0.0.1:8765` (`CAT_HUB_HOST` / `CAT_HUB_PORT`). Point it at another bot with `make cat-overlay HUB=https://host/events`
+
 ### Health Monitoring
 - Hourly health check logs: DB size, row counts, guild count, latency
 - Warning at 1 GB, red alert at 5 GB
@@ -97,7 +104,7 @@ make run
 2. Create a new application
 3. Go to Bot settings, enable Message Content Intent and Server Members Intent
 4. Copy the bot token and run `make configure`
-5. Invite the bot: `https://discord.com/api/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=68672&scope=bot`
+5. Invite the bot: `https://discord.com/api/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=101440&scope=bot`
 
 ## Commands
 

@@ -3,7 +3,7 @@ PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
 
-.PHONY: help setup configure run test clean db-stats db-vacuum import-poems check-ollama check-config
+.PHONY: help setup configure run test clean db-stats db-vacuum import-poems check-ollama check-config cat-overlay cat-gifs
 
 .DEFAULT_GOAL := help
 
@@ -17,6 +17,8 @@ help:
 	@echo "  make db-stats    → print database stats"
 	@echo "  make db-vacuum   → vacuum the SQLite database"
 	@echo "  make import-poems→ import Persian poems from /tmp/poems.tsv"
+	@echo "  make cat-overlay → walk Zaytoon over the Discord window (macOS)"
+	@echo "  make cat-gifs    → rebuild the cat GIFs from the sprite sheets"
 	@echo "  make clean       → remove venv, caches, and *.db files"
 
 setup: $(VENV)/bin/activate
@@ -67,6 +69,16 @@ db-vacuum: $(VENV)/bin/activate
 
 import-poems: $(VENV)/bin/activate
 	PYTHONPATH=src $(PYTHON) scripts/import_poems.py
+
+overlay/bin/cat-overlay: overlay/CatOverlay.swift
+	mkdir -p overlay/bin
+	swiftc -O $< -o $@
+
+cat-overlay: overlay/bin/cat-overlay
+	./overlay/bin/cat-overlay --assets assets/cat $(if $(HUB),--hub $(HUB)) $(if $(APP),--app "$(APP)") $(if $(RIM),--rim $(RIM))
+
+cat-gifs: $(VENV)/bin/activate
+	$(PYTHON) scripts/build_cat_gifs.py
 
 clean:
 	rm -rf $(VENV) __pycache__ src/firooz/__pycache__ tests/__pycache__ *.db .pytest_cache
