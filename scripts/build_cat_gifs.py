@@ -12,17 +12,18 @@ CLEAR = 255  # palette index reserved for transparency
 
 
 class Sheet:
-    def __init__(self, folder: Path) -> None:
-        meta = json.loads((folder / "sheet.json").read_text())
-        self.image = Image.open(folder / "sheet.png").convert("RGBA")
+    def __init__(self, folder: Path, name: str = "sheet") -> None:
+        meta = json.loads((folder / f"{name}.json").read_text())
+        self.image = Image.open(folder / f"{name}.png").convert("RGBA")
         self.size = meta["frame_w"]
+        self.height = meta["frame_h"]
         self.anims = meta["anims"]
         self.palette = self.image.convert("RGB").quantize(colors=CLEAR)
 
     def frames(self, name: str) -> list[Image.Image]:
-        anim, s = self.anims[name], self.size
+        anim, s, h = self.anims[name], self.size, self.height
         return [
-            self.image.crop((i * s, anim["row"] * s, (i + 1) * s, (anim["row"] + 1) * s))
+            self.image.crop((i * s, anim["row"] * h, (i + 1) * s, (anim["row"] + 1) * h))
             for i in range(anim["frames"])
         ]
 
@@ -51,6 +52,11 @@ def build(folder: Path) -> None:
     for gif, anim in (("sleep", "idle"), ("yawn", "wake")):
         frames = sheet.frames(anim)
         sheet.save(frames, [sheet.ms(anim)] * len(frames), out / f"{gif}.gif")
+
+    idle = Sheet(folder, "idle")
+    for gif, anim in (("lick", "lick_paw"), ("wash", "wash_face"), ("scratch", "scratch"), ("bat", "bat"), ("meow", "meow"), ("roll", "roll")):
+        frames = idle.frames(anim)
+        idle.save(frames, [idle.ms(anim)] * len(frames), out / f"{gif}.gif")
 
     # A run across an empty strip, entering and leaving off the edges.
     width, step = 320, 12

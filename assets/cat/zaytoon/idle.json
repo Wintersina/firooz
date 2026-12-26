@@ -1,0 +1,64 @@
+{
+ "frame_w": 116,
+ "frame_h": 78,
+ "anchor": [
+  56,
+  73
+ ],
+ "anims": {
+  "lick_paw": {
+   "row": 0,
+   "frames": 28,
+   "fps": 10,
+   "loop": false
+  },
+  "wash_face": {
+   "row": 1,
+   "frames": 31,
+   "fps": 10,
+   "loop": false
+  },
+  "lick_side": {
+   "row": 2,
+   "frames": 24,
+   "fps": 10,
+   "loop": false
+  },
+  "scratch": {
+   "row": 3,
+   "frames": 22,
+   "fps": 14,
+   "loop": false
+  },
+  "look_about": {
+   "row": 4,
+   "frames": 23,
+   "fps": 8,
+   "loop": false
+  },
+  "tail_swish": {
+   "row": 5,
+   "frames": 17,
+   "fps": 10,
+   "loop": false
+  },
+  "bat": {
+   "row": 6,
+   "frames": 17,
+   "fps": 10,
+   "loop": false
+  },
+  "meow": {
+   "row": 7,
+   "frames": 11,
+   "fps": 10,
+   "loop": false
+  },
+  "roll": {
+   "row": 8,
+   "frames": 31,
+   "fps": 10,
+   "loop": false
+  }
+ }
+}

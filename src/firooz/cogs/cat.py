@@ -14,7 +14,9 @@ from firooz.cat_hub import CatHub
 logger = logging.getLogger("firooz.cat")
 
 ASSETS = Path(__file__).resolve().parents[3] / "assets" / "cat" / "zaytoon" / "gifs"
-GIFS = ("run_right", "run_left", "sleep", "yawn")
+GIFS = (
+    "run_right", "run_left", "sleep", "yawn", "lick", "wash", "scratch", "bat", "meow", "roll",
+)
 
 MIN_SECONDS = 10
 MAX_SECONDS = 60
@@ -27,7 +29,7 @@ PET_LINES = (
     "purrs like a tiny engine.",
     "allows it. For now.",
     "leans in, then bites you a little.",
-    "yawns in your general direction.",
+    "shows you his belly. It is a trap.",
 )
 FEED_LINES = (
     "inhales it and acts like it was never fed.",
@@ -119,13 +121,13 @@ class CatCog(commands.Cog, name="Cat"):
     async def pet(self, ctx: commands.Context[commands.Bot]) -> None:
         """Pet Zaytoon."""
         self.hub.publish("pet")
-        await self._reply(ctx, "yawn", random.choice(PET_LINES))
+        await self._reply(ctx, "roll", random.choice(PET_LINES))
 
     @commands.command(name="feed")  # type: ignore[arg-type]
     async def feed(self, ctx: commands.Context[commands.Bot]) -> None:
         """Feed Zaytoon."""
         self.hub.publish("feed")
-        await self._reply(ctx, "sleep", random.choice(FEED_LINES))
+        await self._reply(ctx, "lick", random.choice(FEED_LINES))
 
     @commands.command(name="callcat")  # type: ignore[arg-type]
     async def callcat(self, ctx: commands.Context[commands.Bot]) -> None:

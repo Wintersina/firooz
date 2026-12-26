@@ -1,0 +1,28 @@
+{
+ "frame_w": 76,
+ "frame_h": 98,
+ "anchor": [
+  41,
+  13
+ ],
+ "anims": {
+  "held": {
+   "row": 0,
+   "frames": 16,
+   "fps": 8,
+   "loop": true
+  },
+  "held_wriggle": {
+   "row": 1,
+   "frames": 16,
+   "fps": 12,
+   "loop": false
+  },
+  "held_meow": {
+   "row": 2,
+   "frames": 16,
+   "fps": 10,
+   "loop": false
+  }
+ }
+}

@@ -3,9 +3,10 @@ import AppKit
 
 /// One small see-through window per cat.
 final class CatPanel: NSPanel {
-    static let half: CGFloat = 66 * Cat.scale, up: CGFloat = 80 * Cat.scale, down: CGFloat = 43 * Cat.scale
+    static let half: CGFloat = 88 * Cat.scale, up: CGFloat = 80 * Cat.scale, down: CGFloat = 43 * Cat.scale
+    static let hang: CGFloat = 98 * Cat.scale  // from the hand down
     private let sprite = CALayer()
-    var onClick: () -> Void = {}
+    var onPress: () -> Void = {}
 
     init() {
         super.init(contentRect: CGRect(x: 0, y: 0, width: CatPanel.half * 2, height: CatPanel.up + CatPanel.down),
@@ -19,7 +20,7 @@ final class CatPanel: NSPanel {
         ignoresMouseEvents = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         let view = ClickView()
-        view.clicked = { [unowned self] in onClick() }
+        view.pressed = { [unowned self] in onPress() }
         view.wantsLayer = true
         contentView = view
         sprite.magnificationFilter = .nearest
@@ -31,26 +32,28 @@ final class CatPanel: NSPanel {
     override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }
 
     func show(_ cat: Cat, mainHeight: CGFloat, mouse: CGPoint) {
-        guard let (image, o) = cat.picture else { orderOut(nil); return }
+        guard let (image, origin) = cat.picture else { orderOut(nil); return }
         let s = Cat.scale
-        setFrameOrigin(CGPoint(x: (cat.x - CatPanel.half).rounded(), y: (mainHeight - cat.y - CatPanel.down).rounded()))
+        // Held, most of him is below the hand; standing, above his feet.
+        let foot = cat.held ? CatPanel.hang : CatPanel.down
+        setFrameOrigin(CGPoint(x: (cat.x - CatPanel.half).rounded(), y: (mainHeight - cat.y - foot).rounded()))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         sprite.contents = image
         sprite.bounds = CGRect(x: 0, y: 0, width: CGFloat(image.width) * s, height: CGFloat(image.height) * s)
-        sprite.position = CGPoint(x: CatPanel.half - cat.dir * o.x * s, y: CatPanel.down - o.y * s)
-        sprite.transform = CATransform3DMakeScale(cat.dir, 1, 1)
+        sprite.position = CGPoint(x: CatPanel.half, y: foot)
+        sprite.setAffineTransform(cat.placing(origin))
         CATransaction.commit()
         // Only his body takes clicks; all else goes to what is behind him.
-        ignoresMouseEvents = !cat.body.contains(CGPoint(x: mouse.x, y: mainHeight - mouse.y))
+        ignoresMouseEvents = !cat.held && !cat.body.contains(CGPoint(x: mouse.x, y: mainHeight - mouse.y))
         if !isVisible { orderFrontRegardless() }
     }
 }
 
 final class ClickView: NSView {
-    var clicked: () -> Void = {}
+    var pressed: () -> Void = {}
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { clicked() }
+    override func mouseDown(with event: NSEvent) { pressed() }
 }
 
 final class App: NSObject, NSApplicationDelegate {
@@ -65,6 +68,9 @@ final class App: NSObject, NSApplicationDelegate {
     var tick = 0
     var last = CACurrentMediaTime()
     var movedAt = 0.0
+    /// The mouse, y up. The rehearsal puts its own in place.
+    var hand: () -> (at: CGPoint, down: Bool) = { (NSEvent.mouseLocation, NSEvent.pressedMouseButtons & 1 == 1) }
+    var pressed: (cat: Cat, at: CGPoint)?
     var told = ""
     var signals: [DispatchSourceSignal] = []
 
@@ -131,9 +137,26 @@ final class App: NSObject, NSApplicationDelegate {
             if scanned { world.update(findLedges(windows: windows, boxes: boxes, screens: world.screens, dock: dock, only: only)) }
         }
         guard scanned else { return }
+        handle(dt)
         world.step(dt)
         draw()
         if verbose { tell() }
+    }
+
+    /// A click startles him, a drag picks him up. Asking where the mouse is, instead of waiting
+    /// to be told, he can never stay stuck to a hand that has let go.
+    private func handle(_ dt: Double) {
+        guard let (cat, start) = pressed, let height = NSScreen.screens.first?.frame.height else { return }
+        let (at, down) = hand()
+        let p = CGPoint(x: at.x, y: height - at.y)
+        if !down {
+            if cat.held { cat.drop(world) } else { cat.bolt(world) }
+            pressed = nil
+        } else if cat.held {
+            cat.drag(to: p, dt)
+        } else if hypot(at.x - start.x, at.y - start.y) > 4 {
+            cat.grab(at: p)
+        }
     }
 
     private func draw() {
@@ -141,13 +164,15 @@ final class App: NSObject, NSApplicationDelegate {
         let alive = Set(cats.map(ObjectIdentifier.init))
         for (id, panel) in panels where !alive.contains(id) { panel.close(); panels[id] = nil }
         guard let height = NSScreen.screens.first?.frame.height else { return }
-        let mouse = NSEvent.mouseLocation
+        let mouse = hand().at
         for cat in cats {
             let id = ObjectIdentifier(cat)
             let panel = panels[id] ?? CatPanel()
             if panels[id] == nil {
                 panels[id] = panel
-                panel.onClick = { [unowned self, unowned cat] in cat.bolt(world) }
+                panel.onPress = { [unowned self, weak cat] in
+                    if let cat { pressed = (cat, hand().at) }
+                }
             }
             panel.show(cat, mainHeight: height, mouse: mouse)
         }
@@ -156,7 +181,7 @@ final class App: NSObject, NSApplicationDelegate {
     private func tell() {
         guard let cat = world.cats.first(where: { !$0.visitor }) else { return }
         let l = cat.spot.flatMap { world.ledge($0.ledge) }
-        let now = "\(cat.airborne ? "leap" : cat.state) \(l.map { "\($0.kind) of \($0.app)" } ?? "-")"
+        let now = "\(cat.held ? "held" : cat.airborne ? "leap" : cat.state) \(l.map { "\($0.kind) of \($0.app)" } ?? "-")"
         if now != told { told = now; print(now, "at", Int(cat.x), Int(cat.y)) }
     }
 }
@@ -170,7 +195,7 @@ func option(_ name: String) -> String? {
     return args[i + 1]
 }
 guard let assets = option("--assets") else {
-    print("usage: cat-overlay --assets DIR [--app NAME] [--hub URL] [--verbose] [--ledges] [--selftest [--picture FILE]]")
+    print("usage: cat-overlay --assets DIR [--app NAME] [--hub URL] [--verbose] [--ledges] [--selftest [--picture FILE]] [--rehearse SECONDS]")
     exit(2)
 }
 let clips: [String: Clip]
@@ -210,4 +235,6 @@ let nsApp = NSApplication.shared
 nsApp.setActivationPolicy(.accessory)
 let delegate = App(only: option("--app"), clips: clips, hub: HubClient(url: hubURL), verbose: args.contains("--verbose"))
 nsApp.delegate = delegate
+var rehearsal: Rehearsal?
+if let seconds = option("--rehearse").flatMap(Double.init) { rehearsal = Rehearsal(delegate, seconds) }
 nsApp.run()

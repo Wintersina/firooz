@@ -19,7 +19,9 @@ struct Clip {
 func loadClips(_ folder: URL) throws -> [String: Clip] {
     var clips: [String: Clip] = [:]
     // rest: he lies with his belly on row 61, and 54 px in is where he settled down.
-    for (name, origin) in [("sheet", CGPoint(x: 40, y: 0)), ("rest", CGPoint(x: 54, y: 104 - 61))] {
+    // idle: sitting, his feet at 56, 74. scruff: the fold of skin by which he is held, at 41, 13.
+    for (name, origin) in [("sheet", CGPoint(x: 40, y: 0)), ("rest", CGPoint(x: 54, y: 104 - 61)),
+                           ("idle", CGPoint(x: 56, y: 78 - 74)), ("scruff", CGPoint(x: 41, y: 98 - 13))] {
         let meta = try JSONDecoder().decode(
             SheetMeta.self, from: Data(contentsOf: folder.appendingPathComponent("\(name).json")))
         let data = try Data(contentsOf: folder.appendingPathComponent("\(name).png"))
@@ -47,6 +49,9 @@ final class Cat {
     static let turnFrame = 3
     static let nowAndThen = ["ear", "tail", "dream", "ear", "yawn", "tail", "stretch", "look"]
 
+    static let sitting = ["lick_paw", "lick_paw", "wash_face", "lick_side", "scratch", "look_about", "tail_swish", "bat", "meow"]
+    static let sitFrame = 16  // of "wake": he sits, and all of the above begin and end so
+
     /// A place on a ledge, measured from its left end so that it moves with a window.
     struct Spot { var ledge: String; var dx: CGFloat }
     private struct Leap { let from: CGPoint; var to: Spot?; var land: CGPoint; var t = 0.0; let time: Double; let lift: CGFloat }
@@ -67,6 +72,14 @@ final class Cat {
     private var stir = 0.0
     private var life: Double
     private var leaving = false
+    private var plans: [String] = []  // what he still means to do before he lies down again
+
+    /// Held by the scruff: x and y are then the hand, and he hangs from it.
+    private(set) var held = false
+    private(set) var tilt: CGFloat = 0  // radians he swings out, counted to the left as you see it
+    private var swing: CGFloat = 0
+    private var hand = CGVector.zero    // how fast it moves, points a second
+    private var wriggle = 2.0
 
     /// He arrives in a leap from outside the screen.
     init(clips: [String: Clip], from: CGPoint, world: World, visitorFor seconds: Double? = nil) {
@@ -78,13 +91,14 @@ final class Cat {
         if let to = world.pick(for: self) { fly(to, world) }
     }
 
-    var airborne: Bool { leap != nil }
-    var resting: Bool { state == "idle" || state == "wake" || lounging }
+    var airborne: Bool { leap != nil || held }
+    var resting: Bool { state == "idle" || state == "wake" || state == "roll" || upright || lounging }
+    private var upright: Bool { Cat.sitting.contains(state) }
     private var lounging: Bool { state == "breathe" || state == "hang" || Cat.nowAndThen.contains(state) }
     private var frameIndex: Int { Int(clock * (clips[state]?.fps ?? 10)) }
     private var finished: Bool { frameIndex >= (clips[state]?.frames.count ?? 1) }
 
-    /// What to draw now, and where in it he stands.
+    /// What to draw now, and the point of it that belongs at x, y.
     var picture: (image: CGImage, origin: CGPoint)? {
         if let leap {
             guard let c = clips["startle"] else { return nil }
@@ -94,12 +108,22 @@ final class Cat {
         return (c.frames[frameIndex % c.frames.count], c.origin)
     }
 
-    var body: CGRect { CGRect(x: x - 50, y: y - 62, width: 100, height: 64) }
+    /// Moves a drawing of the picture (y up, its corner at 0, 0) so that its origin lies at 0, 0, as he looks now.
+    func placing(_ origin: CGPoint) -> CGAffineTransform {
+        CGAffineTransform(translationX: -origin.x * Cat.scale, y: -origin.y * Cat.scale)
+            .concatenating(CGAffineTransform(scaleX: dir, y: 1))
+            .concatenating(CGAffineTransform(rotationAngle: tilt))
+    }
+
+    var body: CGRect {
+        let tall: CGFloat = upright ? 94 : 62
+        return CGRect(x: x - 50, y: y - tall, width: 100, height: tall + 2)
+    }
 
     private func enter(_ next: String) {
         state = next
         clock = 0
-        if next == "idle" { rest = visitor ? .random(in: 0.5...2.5) : .random(in: 10...30) }
+        if next == "idle" { rest = visitor ? .random(in: 0.5...2.5) : .random(in: 5...14) }
         if next == "hang" {
             rest = visitor ? .random(in: 2...5) : .random(in: 25...70)
             stir = .random(in: 3...6)
@@ -111,10 +135,11 @@ final class Cat {
     func bolt(_ world: World) { if let to = world.pick(for: self) { go(to, world) } }
 
     func go(_ to: Spot, _ world: World) {
-        guard leap == nil, !leaving, let p = world.point(to) else { return }
+        guard leap == nil, !held, !leaving, let p = world.point(to) else { return }
         goal = to
         nextDir = p.x >= x ? 1 : -1
-        if lounging {
+        plans = []
+        if lounging || upright {
             enter("startle")
             clock = 2 / (clips["startle"]?.fps ?? 14)  // not curled up: straight to the arched back
         } else if resting {
@@ -125,14 +150,19 @@ final class Cat {
         }
     }
 
-    /// Petted or fed: he looks up from the edge, or wakes and yawns.
-    func notice() {
-        if state == "breathe" { enter("look") } else if state == "idle" { enter("wake") }
+    /// Petted or fed: he looks up from the edge, or sits up for it.
+    func notice(_ with: [String]) {
+        if state == "breathe" { enter("look") } else if state == "idle" { sitUp(with) } else if upright { plans = with }
+    }
+
+    private func sitUp(_ what: [String]) {
+        plans = what
+        enter("wake")
     }
 
     /// Off the bottom of the screen.
     func leave(_ world: World) {
-        guard !leaving else { return }
+        guard !leaving, !held else { return }
         leaving = true
         let p = CGPoint(x: x + dir * 140, y: world.bottom + 160)
         leap = Leap(from: CGPoint(x: x, y: y), to: nil, land: p, time: 0.45 + Double(p.y - y) / 1500, lift: 60)
@@ -148,6 +178,58 @@ final class Cat {
         goal = nil
     }
 
+    // MARK: Picked up
+
+    func grab(at p: CGPoint) {
+        guard !leaving else { return }
+        held = true
+        leap = nil
+        spot = nil
+        goal = nil
+        plans = []
+        enter("held")
+        hand = .zero
+        tilt = 0
+        swing = 0
+        (x, y) = (p.x, p.y)
+    }
+
+    func drag(to p: CGPoint, _ dt: Double) {
+        guard held, dt > 0 else { return }
+        let k = CGFloat(min(1, dt * 12))  // smoothed: a mouse moves in jerks
+        hand.dx += ((p.x - x) / CGFloat(dt) - hand.dx) * k
+        hand.dy += ((p.y - y) / CGFloat(dt) - hand.dy) * k
+        (x, y) = (p.x, p.y)
+    }
+
+    /// Let go, he falls on what is under the hand; thrown, a little further.
+    func drop(_ world: World) {
+        guard held else { return }
+        held = false
+        tilt = 0
+        let vx = min(max(hand.dx, -1500), 1500), up = min(max(-hand.dy, 0), 1500)
+        let far = min(max(x + vx * 0.3, world.left + 85), world.right - 85)
+        guard let to = world.below(far, y), let p = world.point(to) else { spot = nil; state = "run"; return }
+        if abs(vx) > 200 { dir = vx > 0 ? 1 : -1 }
+        y = max(y, min(y + 60, p.y))  // from now on x, y are his feet again
+        fly(to, world, lift: up * 0.1)
+    }
+
+    /// Hanging, he trails behind the hand and swings back.
+    private func dangle(_ dt: Double) {
+        let h = CGFloat(dt)
+        let want = min(max(-hand.dx * 0.0009, -0.9), 0.9)
+        swing += ((want - tilt) * 70 - swing * 5) * h
+        tilt = min(max(tilt + swing * h, -1.2), 1.2)
+        wriggle -= dt
+        if wriggle <= 0 {
+            wriggle = .random(in: 2...4.5)
+            enter(.random(in: 0..<3) == 0 ? "held_meow" : "held_wriggle")
+            if state == "held_wriggle" { swing += Bool.random() ? 2.5 : -2.5 }
+        }
+        if state != "held", finished { enter("held") }
+    }
+
     // MARK: Time passes
 
     func step(_ dt: Double, _ world: World) {
@@ -156,6 +238,7 @@ final class Cat {
             life -= dt
             if life <= 0, leap == nil { leave(world) }
         }
+        if held { dangle(dt); return }
         if leap != nil { soar(dt, world); return }
         guard let here = spot, let ledge = world.ledge(here.ledge) else { lose(world); return }
         x = ledge.left + here.dx
@@ -185,12 +268,25 @@ final class Cat {
             if frameIndex >= Cat.turnFrame { dir = nextDir }
             if finished { dir = nextDir; enter("run") }
         case "settle":
-            // On an edge a foreleg and the tail slip over it.
-            if finished { enter(ledge.kind == .box || ledge.kind == .window ? "hang" : "idle") }
+            // On an edge he curls up, or a foreleg and the tail slip over it.
+            if finished { enter((ledge.kind == .box || ledge.kind == .window) && .random(in: 0..<5) > 1 ? "hang" : "idle") }
         case "wake":
+            if frameIndex == Cat.sitFrame, !plans.isEmpty { enter(plans.removeFirst()) }
+            else if finished { enter("idle") }
+        case _ where upright:
+            guard finished else { break }
+            if plans.isEmpty {
+                enter("wake")
+                clock = Double(Cat.sitFrame + 1) / (clips["wake"]?.fps ?? 10)  // and he lies down again
+            } else { enter(plans.removeFirst()) }
+        case "roll":
             if finished { enter("idle") }
         case "idle":
-            if clock >= rest { if visitor || Bool.random() { bolt(world) } else { enter("wake") } }
+            guard clock >= rest else { break }
+            let whim = Int.random(in: 0..<10)
+            if whim < (visitor ? 7 : 3) { bolt(world) }
+            else if whim < 8, world.canSit(x, y) { sitUp((0..<(visitor ? 1 : .random(in: 2...4))).map { _ in Cat.sitting.randomElement()! }) }
+            else { enter("roll") }
         default:
             rest -= dt
             stir -= dt
@@ -248,7 +344,14 @@ final class World {
     }
 
     var bottom: CGFloat { screens.map(\.frame.maxY).max() ?? 0 }
+    var left: CGFloat { screens.map(\.frame.minX).min() ?? 0 }
+    var right: CGFloat { screens.map(\.frame.maxX).max() ?? 0 }
     func ledge(_ id: String) -> Ledge? { ledges.first { $0.id == id } }
+
+    /// Sitting, he is taller than lying: is there room under the menu bar?
+    func canSit(_ x: CGFloat, _ y: CGFloat) -> Bool {
+        screens.contains { $0.frame.minX <= x && x <= $0.frame.maxX && $0.frame.minY < y && y <= $0.frame.maxY && y - 94 >= $0.visible.minY }
+    }
 
     /// Where a spot is now; nil if it is gone or covered.
     func point(_ s: Cat.Spot) -> CGPoint? {
@@ -339,7 +442,8 @@ final class World {
         case "stop": cats.filter(\.visitor).forEach { $0.leave(self) }
         case "call":
             if let home, let l = ledges.first(where: \.focused) ?? ledges.first { home.go(place(on: l, for: home), self) }
-        case "pet", "feed": cats.forEach { $0.notice() }
+        case "pet": cats.forEach { $0.notice(["meow", "look_about"]) }
+        case "feed": cats.forEach { $0.notice(["lick_paw", "wash_face"]) }
         default: break
         }
     }
